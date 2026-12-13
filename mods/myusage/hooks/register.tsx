@@ -13,31 +13,23 @@ const usage = atom(
   { model: null, effort: null, ctxPct: null, costUsd: null, fiveHour: null, week: null } as Usage,
 )
 
-const GAUGE = 8
-const SEP = ' · '
-
 const levelColor = (pct: number, warnAt: number, errAt: number) =>
   pct >= errAt ? RED : pct >= warnAt ? ORANGE : PURPLE
-
-const gauge = (pct: number, width: number) => {
-  const on = Math.min(width, Math.max(0, Math.round((pct * width) / 100)))
-  return { on: '▰'.repeat(on), off: '▱'.repeat(width - on) }
-}
-
-const prettyModel = (id: string) => {
-  const m = /^claude-([a-z]+)-(\d{1,2})(?:-(\d{1,2}))?(?:-\d{8})?(\[1m\])?$/.exec(id)
-  if (!m || !m[1]) return id
-  return `${m[1][0]?.toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ''}${m[4] ? ' (1M)' : ''}`
-}
 
 const formatReset = (resetsAt: string, now: number) => {
   const minutes = Math.max(0, Math.round((Date.parse(resetsAt) - now) / 60000))
   const days = Math.floor(minutes / 1440)
   const hours = Math.floor((minutes % 1440) / 60)
   const mins = minutes % 60
-  if (days > 0) return `${days}d ${hours}h`
-  if (hours > 0) return `${hours}h ${mins}m`
+  if (days > 0) return `${days}d${hours}h`
+  if (hours > 0) return `${hours}h${mins}m`
   return `${mins}m`
+}
+
+const prettyModel = (id: string) => {
+  const m = /^claude-([a-z]+)-(\d{1,2})(?:-(\d{1,2}))?(?:-\d{8})?(\[1m\])?$/.exec(id)
+  if (!m || !m[1]) return id
+  return `${m[1][0]?.toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ''}${m[4] ? ' (1M)' : ''}`
 }
 
 const fromUsage = (u: Pick<SessionUsage, 'context' | 'rateLimits' | 'cost'>): Partial<Usage> => {
@@ -92,43 +84,28 @@ export const register: Register = on => {
     const below = await next(e)
     const { Box, Text } = $.ui.resolve(e)
     const now = await $.clock.now()
-    const isWorking = e.props.isWorking
+    const seg = (label: string, limit: Limit, color: string) => (
+      <Text>
+        <Text dimColor>{label} </Text>
+        <Text color={color === PURPLE ? undefined : color}>{`${Math.round(limit.pct)}%`}</Text>
+        {limit.resetsAt ? <Text dimColor>{` ↻${formatReset(limit.resetsAt, now)}`}</Text> : null}
+      </Text>
+    )
 
-    const meter = (label: string, limit: Limit, color: string) => {
-      const g = gauge(limit.pct, GAUGE)
-      return [
-        <Text dimColor>{label} </Text>,
-        <Text color={color}>{g.on}</Text>,
-        <Text color="subtle">{g.off}</Text>,
-        <Text color={color === PURPLE ? undefined : color} bold>{` ${Math.round(limit.pct)}%`}</Text>,
-        limit.resetsAt ? <Text dimColor>{` (resets in ${formatReset(limit.resetsAt, now)})`}</Text> : null,
-      ]
-    }
-
-    const head = [
-      u.model ? <Text color={PURPLE} bold>{prettyModel(u.model)}</Text> : null,
-      u.effort ? <Text dimColor>{` ${u.effort}`}</Text> : null,
-      <Text color={isWorking ? PURPLE : undefined} dimColor={!isWorking}>{isWorking ? ' ● working' : ' ○ idle'}</Text>,
-      u.ctxPct !== null
-        ? [<Text dimColor>{SEP}</Text>, meter('ctx', { pct: u.ctxPct }, levelColor(u.ctxPct, 50, 80))]
-        : null,
-      u.costUsd !== null ? <Text dimColor>{`${SEP}$${u.costUsd.toFixed(2)}`}</Text> : null,
-    ]
-
-    const limits = [
-      u.fiveHour ? meter('usage', u.fiveHour, levelColor(u.fiveHour.pct, 60, 85)) : null,
-      u.fiveHour && u.week ? <Text dimColor>{SEP}</Text> : null,
-      u.week ? meter('week', u.week, levelColor(u.week.pct, 60, 85)) : null,
-    ]
+    const parts = [
+      u.model ? (
+        <Text dimColor>{prettyModel(u.model) + (u.effort ? ` ${u.effort}` : '')}</Text>
+      ) : null,
+      u.ctxPct !== null ? seg('ctx', { pct: u.ctxPct }, levelColor(u.ctxPct, 50, 80)) : null,
+      u.fiveHour ? seg('5h', u.fiveHour, levelColor(u.fiveHour.pct, 60, 85)) : null,
+      u.week ? seg('wk', u.week, levelColor(u.week.pct, 60, 85)) : null,
+    ].filter(Boolean)
 
     return (
       <Box flexDirection="column">
         {below}
-        <Box paddingRight={1}>
-          <Box flexDirection="column" borderStyle="round" borderColor={PURPLE} paddingX={1}>
-            <Text wrap="truncate-end">{head}</Text>
-            {u.fiveHour || u.week ? <Text wrap="truncate-end">{limits}</Text> : null}
-          </Box>
+        <Box flexWrap="wrap" columnGap={2} paddingX={1}>
+          {parts}
         </Box>
       </Box>
     )

@@ -26,6 +26,6 @@ test('the card validates and draws on the terminal', async ($, on) => {
   } as never)
   expect(await ui.find({ type: 'Text', text: /ctx/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /other mod/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /usage/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /5h/ })).toBeDefined()
   await ui.unmount()
 })
